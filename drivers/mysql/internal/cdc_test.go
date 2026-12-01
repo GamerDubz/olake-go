@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"path/filepath"
 	"reflect"
 	"strings"
 	"sync"
@@ -18,7 +17,6 @@ import (
 	"github.com/datazip-inc/olake/utils/testutils"
 	"github.com/datazip-inc/olake/utils/testutils/testhandler"
 	"github.com/go-mysql-org/go-mysql/mysql"
-	"github.com/spf13/viper"
 	"github.com/stretchr/testify/require"
 )
 
@@ -124,9 +122,7 @@ func TestMySQL_StreamChanges(t *testing.T) {
 }
 
 func TestMySQL_PostCDC(t *testing.T) {
-	previousPath := viper.Get(constants.StatePath)
-	viper.Set(constants.StatePath, filepath.Join(t.TempDir(), "state.json"))
-	t.Cleanup(func() { viper.Set(constants.StatePath, previousPath) })
+	testutils.UseStateFile(t)
 	tests := []struct {
 		name       string
 		serverUUID string
@@ -172,9 +168,7 @@ func TestMySQL_PostCDC(t *testing.T) {
 }
 
 func TestMySQL_GTIDRecovery(t *testing.T) {
-	previousPath := viper.Get(constants.StatePath)
-	viper.Set(constants.StatePath, filepath.Join(t.TempDir(), "state.json"))
-	t.Cleanup(func() { viper.Set(constants.StatePath, previousPath) })
+	testutils.UseStateFile(t)
 	const sid = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
 	start, end := sid+":1-2", sid+":1-3"
 	orders := &types.ConfiguredStream{Stream: types.NewStream("orders", "demo", nil)}
@@ -236,9 +230,7 @@ func TestMySQL_GTIDRecovery(t *testing.T) {
 }
 
 func TestMySQL_FileRecovery(t *testing.T) {
-	previousPath := viper.Get(constants.StatePath)
-	viper.Set(constants.StatePath, filepath.Join(t.TempDir(), "state.json"))
-	t.Cleanup(func() { viper.Set(constants.StatePath, previousPath) })
+	testutils.UseStateFile(t)
 	orders := &types.ConfiguredStream{Stream: types.NewStream("orders", "demo", nil)}
 	other := &types.ConfiguredStream{Stream: types.NewStream("other", "demo", nil)}
 	tests := []struct {
@@ -304,9 +296,7 @@ func TestMySQL_FileRecovery(t *testing.T) {
 }
 
 func TestMySQL_MigrationRecovery(t *testing.T) {
-	previousPath := viper.Get(constants.StatePath)
-	viper.Set(constants.StatePath, filepath.Join(t.TempDir(), "state.json"))
-	t.Cleanup(func() { viper.Set(constants.StatePath, previousPath) })
+	testutils.UseStateFile(t)
 	gtid := "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa:1-3"
 	checkpoint := binlog.Binlog{Position: mysql.Position{Name: "bin.000001", Pos: 900}, ServerUUID: "a", GTIDSet: &gtid}
 	orders := &types.ConfiguredStream{Stream: types.NewStream("orders", "demo", nil)}
@@ -392,9 +382,7 @@ func TestBinlogFlavor(t *testing.T) {
 }
 
 func TestMySQL_PreCDC(t *testing.T) {
-	previousPath := viper.Get(constants.StatePath)
-	viper.Set(constants.StatePath, filepath.Join(t.TempDir(), "state.json"))
-	t.Cleanup(func() { viper.Set(constants.StatePath, previousPath) })
+	testutils.UseStateFile(t)
 	gtid := "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa:1-3"
 	tests := []struct {
 		name, version, mode, query string
