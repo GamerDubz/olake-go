@@ -21,8 +21,10 @@ var mssqlService = &testhandler.Service{
 	Container: "olake-mssql",
 	Port:      1433,
 	Target:    "olake.mssql.start",
+	// Ready also waits for SQL Server Agent, which runs the CDC capture jobs the CDC tests read.
 	Ready: func(ctx context.Context, s *testhandler.Service) error {
-		return exec(ctx, s, "master", "SELECT 1")
+		return exec(ctx, s, "master", "IF NOT EXISTS (SELECT 1 FROM sys.dm_exec_sessions WHERE program_name LIKE N'SQLAgent%') "+
+			"THROW 50000, N'SQL Server Agent is not running', 1")
 	},
 }
 
