@@ -117,17 +117,6 @@ func TestHandlerDestination(t *testing.T) {
 			},
 		},
 		{
-			name:   "a second handler and a subtest share the test's turn on the iceberg writer",
-			kind:   IcebergJDBC,
-			prefix: func(database string) string { return "iceberg_jdbc/" + database },
-			write: func(t *testing.T, dest *testhandler.Destination) {
-				require.NotEqual(t, dest.Database, testhandler.New(t).Destination(IcebergGlue).Database)
-				t.Run("subtest", func(t *testing.T) {
-					require.NotEqual(t, dest.Database, testhandler.New(t).Destination(IcebergGlue).Database)
-				})
-			},
-		},
-		{
 			name:   "iceberg on a glue catalog",
 			kind:   IcebergGlue,
 			prefix: func(database string) string { return "iceberg_glue/" + database + ".db" },

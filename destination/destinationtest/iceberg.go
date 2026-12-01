@@ -6,13 +6,10 @@ import (
 	"fmt"
 	"io"
 	"maps"
-	"net"
 	"net/http"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -20,12 +17,7 @@ import (
 	"github.com/datazip-inc/olake/utils/testutils/testhandler"
 )
 
-const (
-	writerJarName = "olake-iceberg-java-writer.jar"
-	// The Iceberg writer listens here and kills any other listener there.
-	icebergWriterPort = 50051
-	pollInterval      = 250 * time.Millisecond
-)
+const writerJarName = "olake-iceberg-java-writer.jar"
 
 // httpClient bounds every request, so a server that stalls fails the call instead of hanging the test.
 var httpClient = &http.Client{Timeout: 30 * time.Second}
@@ -35,7 +27,8 @@ type icebergKind struct {
 	name string
 	// catalog is the container that serves the catalog.
 	catalog *testhandler.Service
-	// jvm is the writer JVM the kind's tests share and call directly; nil when each test starts its own writer.
+	// jvm is the writer JVM the kind's tests share and call directly; only IcebergJVM has one. Tests must not start a
+	// writer of their own: each one kills any other writer on port 50051, such as a parallel test's.
 	jvm *testhandler.Service
 	// warehouse is the writer's iceberg_s3_path.
 	warehouse string
@@ -58,14 +51,8 @@ func (k *icebergKind) Services() []*testhandler.Service {
 	return []*testhandler.Service{minioService, k.catalog}
 }
 
-// Open takes this test's turn on the Iceberg writer, unless the kind's JVM is shared, and returns the MinIO
-// warehouse plus the catalog's keys.
-func (k *icebergKind) Open(ctx context.Context, t testing.TB) (*types.WriterConfig, error) {
-	if k.jvm == nil {
-		if err := leaseIcebergWriter(ctx, t); err != nil {
-			return nil, err
-		}
-	}
+// Open returns the MinIO warehouse plus the catalog's keys.
+func (k *icebergKind) Open(context.Context, testing.TB) (*types.WriterConfig, error) {
 	config := map[string]any{
 		"iceberg_s3_path": k.warehouse,
 		"aws_region":      region,
@@ -84,79 +71,6 @@ func (k *icebergKind) Open(ctx context.Context, t testing.TB) (*types.WriterConf
 
 func (k *icebergKind) Drop(ctx context.Context, database string) error {
 	return errors.Join(k.dropNamespace(ctx, database), removePrefix(ctx, k.files(database)))
-}
-
-// icebergLease is this process's view of the machine-wide right to run the Iceberg writer.
-var icebergLease struct {
-	sync.Mutex
-	// holder is the test that holds the lease; its subtests share it.
-	holder string
-	// leak is the test that left the writer running, which poisons this process's writer.
-	leak string
-}
-
-// leaseIcebergWriter makes this test the only user of the Iceberg writer on the machine until it ends.
-// The writer runs one JVM on a fixed port and kills any other listener there, so tests must take turns.
-func leaseIcebergWriter(ctx context.Context, t testing.TB) error {
-	name := t.Name()
-	icebergLease.Lock()
-	held := icebergLease.holder != "" && (name == icebergLease.holder || strings.HasPrefix(name, icebergLease.holder+"/"))
-	icebergLease.Unlock()
-	if held {
-		return nil
-	}
-	release, err := lockFile(ctx, filepath.Join(os.TempDir(), "olake-testhandler-iceberg.lock"))
-	if err != nil {
-		return fmt.Errorf("no turn on the Iceberg writer, which one test at a time may use: %s", err)
-	}
-	icebergLease.Lock()
-	leak := icebergLease.leak
-	if leak == "" {
-		icebergLease.holder = name
-	}
-	icebergLease.Unlock()
-	if leak != "" {
-		release()
-		return fmt.Errorf("%s left the Iceberg writer running, so this process would reuse its catalog", leak)
-	}
-	// A listener that is already there is left over from an earlier run; the writer kills it when it starts.
-	orphan := icebergWriterAnswers()
-	t.Cleanup(func() {
-		leaked := !orphan && !icebergWriterStopped()
-		icebergLease.Lock()
-		icebergLease.holder = ""
-		if leaked {
-			icebergLease.leak = name
-		}
-		icebergLease.Unlock()
-		release()
-		if leaked {
-			t.Errorf("testhandler: port %d still answers after the test, so the Iceberg writer was left running; shut the writer pool down (a failed NewWriterPool leaves it running too)", icebergWriterPort)
-		}
-	})
-	return nil
-}
-
-// icebergWriterAnswers reports whether something accepts connections on the writer's port.
-func icebergWriterAnswers() bool {
-	conn, err := net.DialTimeout("tcp", net.JoinHostPort(testhandler.Host, strconv.Itoa(icebergWriterPort)), time.Second)
-	if err != nil {
-		return false
-	}
-	_ = conn.Close()
-	return true
-}
-
-// icebergWriterStopped waits for the writer's port to stop answering.
-func icebergWriterStopped() bool {
-	deadline := time.Now().Add(15 * time.Second)
-	for icebergWriterAnswers() {
-		if time.Now().After(deadline) {
-			return false
-		}
-		time.Sleep(pollInterval)
-	}
-	return true
 }
 
 // writerJar finds the built writer jar above the working directory. The writer's own lookup

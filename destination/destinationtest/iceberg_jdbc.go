@@ -23,7 +23,7 @@ var jdbcCatalogService = &testhandler.Service{
 // IcebergJDBC writes Iceberg tables through a JDBC catalog kept in its own Postgres container.
 var IcebergJDBC testhandler.DestinationKind = jdbcKind("iceberg-jdbc", nil)
 
-// jdbcKind writes into the JDBC catalog and its warehouse; jvm is the writer its tests share, nil when each starts its own.
+// jdbcKind writes into the JDBC catalog and its warehouse; jvm is the writer its tests share, or nil.
 func jdbcKind(name string, jvm *testhandler.Service) *icebergKind {
 	return &icebergKind{
 		name:      name,
