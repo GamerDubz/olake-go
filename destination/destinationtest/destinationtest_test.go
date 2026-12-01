@@ -162,8 +162,7 @@ func TestHandlerDestination(t *testing.T) {
 				dest = testhandler.New(t).Destination(tc.kind)
 				tc.write(t, dest)
 				// Stands in for a data file a writer left under the test's database.
-				_, err := mc(t.Context(), minioService, "cp", "/etc/hostname", "local/"+bucket+"/"+tc.prefix(dest.Database)+"/users/data/part.parquet")
-				require.NoError(t, err)
+				require.NoError(t, putObject(t.Context(), tc.prefix(dest.Database)+"/users/data/part.parquet", "data"))
 				require.NotEmpty(t, objects(t, tc.prefix(dest.Database)))
 			})
 			require.Empty(t, objects(t, tc.prefix(dest.Database)), "cleanup must delete the test's files")
@@ -175,9 +174,9 @@ func TestHandlerDestination(t *testing.T) {
 }
 
 // objects lists what the shared bucket holds under a key prefix.
-func objects(t *testing.T, prefix string) string {
+func objects(t *testing.T, prefix string) []string {
 	t.Helper()
-	listed, err := mc(t.Context(), minioService, "ls", "--recursive", "local/"+bucket+"/"+prefix+"/")
+	keys, err := listObjects(t.Context(), prefix)
 	require.NoError(t, err)
-	return listed
+	return keys
 }

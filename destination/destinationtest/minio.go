@@ -4,7 +4,12 @@ package destinationtest
 
 import (
 	"context"
+	"strings"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
+
+	"github.com/datazip-inc/olake/pkg/objstorage/s3client"
 	"github.com/datazip-inc/olake/utils/testutils/testhandler"
 )
 
@@ -23,19 +28,65 @@ var minioService = &testhandler.Service{
 	Port:      19000,
 	Target:    "testutils.minio.start",
 	Ready: func(ctx context.Context, s *testhandler.Service) error {
-		_, err := mc(ctx, s, "ls", "local/"+bucket)
+		client, err := minioClient(ctx, s)
+		if err != nil {
+			return err
+		}
+		_, err = client.HeadBucket(ctx, &s3.HeadBucketInput{Bucket: aws.String(bucket)})
 		return err
 	},
 }
 
-// mc runs the MinIO client bundled in the server image against the server itself.
-func mc(ctx context.Context, s *testhandler.Service, args ...string) (string, error) {
-	flags := []string{"--env", "MC_HOST_local=http://" + serverUser + ":" + serverKey + "@127.0.0.1:9000"}
-	return s.Exec(ctx, flags, append([]string{"mc"}, args...)...)
+// minioClient reaches the server on its published port. It takes the service as an argument: Ready sits in
+// minioService's initializer, which cannot refer to itself.
+func minioClient(ctx context.Context, s *testhandler.Service) (*s3.Client, error) {
+	return s3client.NewS3Client(ctx, s3client.Config{Region: region, AccessKeyID: serverUser, SecretAccessKey: serverKey, Endpoint: "http://" + s.Addr()})
+}
+
+// listObjects returns the keys of every object under a key prefix of the shared bucket.
+func listObjects(ctx context.Context, prefix string) ([]string, error) {
+	client, err := minioClient(ctx, minioService)
+	if err != nil {
+		return nil, err
+	}
+	var keys []string
+	pages := s3.NewListObjectsV2Paginator(client, &s3.ListObjectsV2Input{Bucket: aws.String(bucket), Prefix: aws.String(prefix + "/")})
+	for pages.HasMorePages() {
+		page, err := pages.NextPage(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, object := range page.Contents {
+			keys = append(keys, aws.ToString(object.Key))
+		}
+	}
+	return keys, nil
 }
 
 // removePrefix deletes every object under a key prefix of the shared bucket.
 func removePrefix(ctx context.Context, prefix string) error {
-	_, err := mc(ctx, minioService, "rm", "--recursive", "--force", "local/"+bucket+"/"+prefix+"/")
+	keys, err := listObjects(ctx, prefix)
+	if err != nil {
+		return err
+	}
+	client, err := minioClient(ctx, minioService)
+	if err != nil {
+		return err
+	}
+	for _, key := range keys {
+		if _, err := client.DeleteObject(ctx, &s3.DeleteObjectInput{Bucket: aws.String(bucket), Key: aws.String(key)}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// putObject writes one object into the shared bucket.
+func putObject(ctx context.Context, key, body string) error {
+	client, err := minioClient(ctx, minioService)
+	if err != nil {
+		return err
+	}
+	_, err = client.PutObject(ctx, &s3.PutObjectInput{Bucket: aws.String(bucket), Key: aws.String(key), Body: strings.NewReader(body)})
 	return err
 }
