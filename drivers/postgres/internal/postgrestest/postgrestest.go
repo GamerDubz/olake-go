@@ -3,7 +3,7 @@ package postgrestest
 
 import (
 	"context"
-	"fmt"
+	"net/url"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -58,9 +58,14 @@ func Exec(ctx context.Context, database string, statements ...string) error {
 	return exec(ctx, postgresService, database, statements...)
 }
 
-// exec takes the service as an argument: Ready sits in postgresService's initializer, which cannot refer to itself.
+// URL is the connection URL of one database on the shared server.
+func URL(database string) *url.URL {
+	return serviceURL(postgresService, database)
+}
+
+// exec and serviceURL take the service as an argument: Ready sits in postgresService's initializer, which cannot refer to itself.
 func exec(ctx context.Context, s *testhandler.Service, database string, statements ...string) error {
-	conn, err := pgx.Connect(ctx, fmt.Sprintf("postgres://postgres:%s@%s/%s?sslmode=disable", Password, s.Addr(), database))
+	conn, err := pgx.Connect(ctx, serviceURL(s, database).String())
 	if err != nil {
 		return err
 	}
@@ -71,4 +76,14 @@ func exec(ctx context.Context, s *testhandler.Service, database string, statemen
 		}
 	}
 	return nil
+}
+
+func serviceURL(s *testhandler.Service, database string) *url.URL {
+	return &url.URL{
+		Scheme:   "postgres",
+		User:     url.UserPassword("postgres", Password),
+		Host:     s.Addr(),
+		Path:     "/" + database,
+		RawQuery: "sslmode=disable",
+	}
 }

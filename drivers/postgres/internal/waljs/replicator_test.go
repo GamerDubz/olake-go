@@ -2,7 +2,6 @@ package waljs
 
 import (
 	"context"
-	"net/url"
 	"testing"
 	"time"
 
@@ -59,13 +58,7 @@ func TestReplicatorStreamChanges(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			database := testhandler.New(t).Database(postgrestest.Source)
-			connection := url.URL{
-				Scheme:   "postgres",
-				User:     url.UserPassword("postgres", postgrestest.Password),
-				Host:     postgrestest.Source.Service().Addr(),
-				Path:     "/" + database,
-				RawQuery: "sslmode=disable",
-			}
+			connection := postgrestest.URL(database)
 			db, err := sqlx.Open("pgx", connection.String())
 			require.NoError(t, err)
 			t.Cleanup(func() { _ = db.Close() })
@@ -86,7 +79,7 @@ func TestReplicatorStreamChanges(t *testing.T) {
 
 			replicator, err := NewReplicator(t.Context(), &Config{
 				Tables:              types.NewSet[types.StreamInterface](types.NewStream("users", "public", nil).Wrap(0)),
-				Connection:          connection,
+				Connection:          *connection,
 				ReplicationSlotName: database,
 				InitialWaitTime:     30 * time.Second,
 				Publication:         "olake_publication",
