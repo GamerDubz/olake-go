@@ -7,7 +7,6 @@ import (
 	"crypto/rand"
 	"errors"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 )
@@ -21,10 +20,10 @@ const (
 )
 
 // Handler hands one test its isolated databases and destinations and removes them when the test ends.
+// It is not safe for concurrent use: each test, parallel subtests included, makes its own with New.
 type Handler struct {
 	t       testing.TB
 	id      string
-	mu      sync.Mutex
 	handles map[any]any
 }
 
@@ -46,8 +45,6 @@ func newID() string {
 // once returns the handle stored under key and creates it on the first call.
 func once[T any](h *Handler, key any, create func() T) T {
 	h.t.Helper()
-	h.mu.Lock()
-	defer h.mu.Unlock()
 	if handle, ok := h.handles[key]; ok {
 		return handle.(T)
 	}
