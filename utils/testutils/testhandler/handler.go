@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -13,7 +14,6 @@ import (
 
 const (
 	idPrefix       = "olake_ut_"
-	idAlphabet     = "abcdefghijklmnopqrstuvwxyz234567"
 	cleanupTimeout = 2 * time.Minute
 	red            = "\033[31m"
 	bold           = "\033[1m"
@@ -40,12 +40,7 @@ func (h *Handler) ID() string {
 
 // newID returns a name that every database, namespace, replication slot and key prefix accepts.
 func newID() string {
-	random := make([]byte, 12)
-	_, _ = rand.Read(random)
-	for i, b := range random {
-		random[i] = idAlphabet[b&31]
-	}
-	return idPrefix + string(random)
+	return idPrefix + strings.ToLower(rand.Text()[:12])
 }
 
 // once returns the handle stored under key and creates it on the first call.
