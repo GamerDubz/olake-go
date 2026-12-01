@@ -42,8 +42,8 @@ func newID() string {
 	return idPrefix + strings.ToLower(rand.Text()[:12])
 }
 
-// once returns the handle stored under key and creates it on the first call.
-func once[T any](h *Handler, key any, create func() T) T {
+// loadOrCreate returns the handle stored under key and creates it on the first call.
+func loadOrCreate[T any](h *Handler, key any, create func() T) T {
 	h.t.Helper()
 	if handle, ok := h.handles[key]; ok {
 		return handle.(T)
@@ -57,12 +57,12 @@ func once[T any](h *Handler, key any, create func() T) T {
 	return handle
 }
 
-// connect fails the test, naming the make target to run, when a service's container does not answer.
-func (h *Handler) connect(s *Service) {
+// ensureReady fails the test, naming the make target to run, when a service's container does not answer.
+func (h *Handler) ensureReady(s *Service) {
 	h.t.Helper()
 	ctx, cancel := h.untilDeadline()
 	defer cancel()
-	err := s.connect(ctx)
+	err := s.ensureReady(ctx)
 	if errors.Is(err, errContainerNotFound) {
 		h.t.Fatalf(red+"container '%s' not found, run "+bold+"make %s"+reset+red+" in repo root and re run test"+reset, s.Container, s.Target)
 	}

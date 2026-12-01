@@ -19,8 +19,8 @@ type Source interface {
 // Database returns the name of this test's own database on the source. Cleanup drops it.
 func (h *Handler) Database(s Source) string {
 	h.t.Helper()
-	return once(h, s.Service(), func() string {
-		h.connect(s.Service())
+	return loadOrCreate(h, s.Service(), func() string {
+		h.ensureReady(s.Service())
 		h.cleanup("the database on "+s.Service().Container, s.Drop)
 		ctx, cancel := h.untilDeadline()
 		defer cancel()

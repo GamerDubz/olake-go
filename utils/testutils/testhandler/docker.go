@@ -78,8 +78,8 @@ var dockerReady = sync.OnceValue(func() error {
 // errContainerNotFound means the service's container is not running, so its make target has to start it.
 var errContainerNotFound = errors.New("container not found")
 
-// connect checks once per process that the container runs and is ready. A container that is not running gives errContainerNotFound.
-func (s *Service) connect(ctx context.Context) error {
+// ensureReady checks once per process that the container runs and is ready. A container that is not running gives errContainerNotFound.
+func (s *Service) ensureReady(ctx context.Context) error {
 	if err := dockerReady(); err != nil {
 		return err
 	}
